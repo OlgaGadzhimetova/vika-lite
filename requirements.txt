@@ -1,2 +1,3 @@
 requests>=2.31
-faster-whisper>=1.0
+faster-whisper>=1.0,<1.3
+av>=13,<14  # faster-whisper 1.2 ожидает старый API av.open

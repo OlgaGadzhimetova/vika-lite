@@ -183,7 +183,15 @@ class Bot:
         if msg.get("voice"):
             self.ledger.mark(uid, "processing")
             self.tg.send(chat_id, "👍", reply_to=msg["message_id"])
-            task = self.voice_to_text(msg["voice"])
+            try:
+                task = self.voice_to_text(msg["voice"])
+            except Exception as e:
+                self.ledger.mark(uid, "error")
+                print(f"[bot] ошибка распознавания голосового: {e}")
+                self.tg.send(chat_id,
+                             "Не смогла разобрать голосовое — попробуйте ещё раз "
+                             "или отправьте текстом.", reply_to=msg["message_id"])
+                return
         else:
             text = (msg.get("text") or msg.get("caption") or "").strip()
             if text == "/id":
