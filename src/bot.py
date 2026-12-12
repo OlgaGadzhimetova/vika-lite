@@ -108,6 +108,14 @@ class WhisperASR:
         return " ".join(s.text.strip() for s in segments).strip()
 
 
+SYSTEM_PROMPT = (
+    "Ты — Telegram-бот-помощник «Вика» для одного пользователя. Ты отвечаешь "
+    "в Telegram-чате. Оформляй ответ как обычное личное сообщение: "
+    "без markdown-разметки (звёздочек, решёток, заголовков), без упоминания "
+    "файлов, папок, моделей и технических деталей своей работы."
+)
+
+
 def run_claude(task_text, work_dir, cfg, timeout=600):
     """Выполняет задачу через Claude Code headless, возвращает текстовый ответ.
 
@@ -120,7 +128,8 @@ def run_claude(task_text, work_dir, cfg, timeout=600):
     if not claude:
         raise RuntimeError("claude не найден в PATH — установите Claude Code")
     Path(work_dir).mkdir(parents=True, exist_ok=True)
-    argv = [claude, "-p", task_text, "--output-format", "text"]
+    argv = [claude, "-p", task_text, "--output-format", "text",
+            "--append-system-prompt", SYSTEM_PROMPT]
     model = cfg.get("CLAUDE_MODEL")
     if model:
         argv += ["--model", model]
