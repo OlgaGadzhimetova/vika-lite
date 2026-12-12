@@ -1,0 +1,14 @@
+# секреты и приватные данные
+.env
+
+# рабочие артефакты
+work/
+*.ogg
+*.wav
+ledger.jsonl
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
