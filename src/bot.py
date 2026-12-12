@@ -102,16 +102,30 @@ class WhisperASR:
         return " ".join(s.text.strip() for s in segments).strip()
 
 
-def run_claude(task_text, work_dir, timeout=600):
-    """Выполняет задачу через Claude Code headless, возвращает текстовый ответ."""
+def run_claude(task_text, work_dir, cfg, timeout=600):
+    """Выполняет задачу через Claude Code headless, возвращает текстовый ответ.
+
+    Claude вызывается стандартным headless-приглашением (`claude -p`).
+    Необязательные параметры из .env позволяют направить Claude на другой
+    совместимый endpoint и/или модель (ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY,
+    CLAUDE_MODEL) — так бот работает и с обычной подпиской, и с прокси.
+    """
     claude = shutil.which("claude")
     if not claude:
         raise RuntimeError("claude не найден в PATH — установите Claude Code")
     Path(work_dir).mkdir(parents=True, exist_ok=True)
+    argv = [claude, "-p", task_text, "--output-format", "text"]
+    model = cfg.get("CLAUDE_MODEL")
+    if model:
+        argv += ["--model", model]
+    env = os.environ.copy()
+    if cfg.get("ANTHROPIC_BASE_URL"):
+        env["ANTHROPIC_BASE_URL"] = cfg["ANTHROPIC_BASE_URL"]
+    if cfg.get("ANTHROPIC_API_KEY"):
+        env["ANTHROPIC_API_KEY"] = cfg["ANTHROPIC_API_KEY"]
     result = subprocess.run(
-        [claude, "-p", task_text, "--output-format", "text"],
-        capture_output=True, text=True, timeout=timeout, cwd=str(work_dir),
-        encoding="utf-8", errors="replace",
+        argv, capture_output=True, text=True, timeout=timeout, cwd=str(work_dir),
+        encoding="utf-8", errors="replace", env=env,
     )
     if result.returncode != 0:
         raise RuntimeError(f"claude завершился с кодом {result.returncode}: "
@@ -127,6 +141,11 @@ class Bot:
         self.tg = Telegram(token)
         ids = env.get("ALLOWED_CHAT_IDS", "")
         self.allowed = {int(x) for x in ids.split(",") if x.strip()}
+        self.claude_cfg = {
+            "ANTHROPIC_BASE_URL": env.get("ANTHROPIC_BASE_URL", ""),
+            "ANTHROPIC_API_KEY": env.get("ANTHROPIC_API_KEY", ""),
+            "CLAUDE_MODEL": env.get("CLAUDE_MODEL", ""),
+        }
         self.work_dir = BASE_DIR / env.get("WORK_DIR", "work")
         self.asr = WhisperASR(env.get("WHISPER_MODEL", "small"))
         self.ledger = DedupeLedger(BASE_DIR / "ledger.jsonl")
@@ -184,7 +203,7 @@ class Bot:
             return
 
         try:
-            answer = run_claude(task, self.work_dir)
+            answer = run_claude(task, self.work_dir, self.claude_cfg)
             self.ledger.mark(uid, "done")
             self.tg.send(chat_id, answer or "Задача выполнена, но ответ пуст.",
                          reply_to=msg["message_id"])
