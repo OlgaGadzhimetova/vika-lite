@@ -41,6 +41,7 @@ class Telegram:
 
     def __init__(self, token):
         self.api = f"https://api.telegram.org/bot{token}"
+        self.file_api = f"https://api.telegram.org/file/bot{token}"
 
     def call(self, method, **params):
         r = requests.post(f"{self.api}/{method}", json=params, timeout=60)
@@ -57,8 +58,13 @@ class Telegram:
 
     def download(self, file_id, dest):
         path = self.call("getFile", file_id=file_id)["file_path"]
-        r = requests.get(f"{self.api}/{path}", timeout=120)
+        r = requests.get(f"{self.file_api}/{path}", timeout=120)
+        r.raise_for_status()
         dest.write_bytes(r.content)
+        if dest.stat().st_size < 1000:
+            raise RuntimeError(f"файл скачался подозрительно маленьким "
+                               f"({dest.stat().st_size} байт) — ответ Telegram: "
+                               f"{r.content[:100]}")
         return dest
 
 
@@ -152,6 +158,8 @@ class Bot:
         self.offset = int(os.environ.get("VIKA_LITE_OFFSET", "0"))
         self.tmp = BASE_DIR / ".tmp"
         self.tmp.mkdir(exist_ok=True)
+        # отладочный режим: сохранять голосовое, если распознавание не удалось
+        self.keep_failed_voice = env.get("DEBUG_KEEP_VOICE", "0") == "1"
 
     def run(self):
         print("[bot] запущен, жду сообщения...")
@@ -225,8 +233,14 @@ class Bot:
         try:
             self.tg.download(voice["file_id"], dest)
             return self.asr.transcribe(dest)
+        except Exception:
+            # файл оставляем в .tmp для диагностики причины сбоя
+            import traceback
+            traceback.print_exc()
+            raise
         finally:
-            dest.unlink(missing_ok=True)
+            if not self.keep_failed_voice:
+                dest.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
